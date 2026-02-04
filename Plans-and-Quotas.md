@@ -1,0 +1,362 @@
+# Plans & Quotas
+
+Configure subscription plans with different rate limits and API quotas.
+
+---
+
+## Plan Structure
+
+Each plan defines limits for multiple time windows:
+
+```php
+// config/throttle-smart.php
+'plans' => [
+    'free' => [
+        'label' => 'Free Plan',
+        'requests_per_second' => 5,
+        'requests_per_minute' => 60,
+        'requests_per_hour' => 500,
+        'requests_per_day' => 5000,
+        'requests_per_month' => 100000,
+        'burst_size' => 10,
+        'burst_refill_rate' => 1,
+        'concurrent_requests' => 5,
+        'bandwidth_per_day_mb' => 100,
+    ],
+],
+```
+
+### Limit Types
+
+| Limit | Description |
+|-------|-------------|
+| `requests_per_second` | Maximum requests per second |
+| `requests_per_minute` | Maximum requests per minute |
+| `requests_per_hour` | Maximum requests per hour |
+| `requests_per_day` | Maximum requests per 24 hours |
+| `requests_per_month` | Monthly quota limit |
+| `burst_size` | Token bucket capacity |
+| `burst_refill_rate` | Tokens per second refill |
+| `concurrent_requests` | Simultaneous request limit |
+| `bandwidth_per_day_mb` | Daily bandwidth limit (MB) |
+
+Use `null` for unlimited.
+
+---
+
+## Example Plans
+
+### Free Tier
+
+```php
+'free' => [
+    'label' => 'Free Plan',
+    'requests_per_minute' => 60,
+    'requests_per_hour' => 500,
+    'requests_per_day' => 5000,
+    'requests_per_month' => 100000,
+    'burst_size' => 10,
+    'burst_refill_rate' => 1,
+],
+```
+
+### Pro Tier
+
+```php
+'pro' => [
+    'label' => 'Pro Plan',
+    'requests_per_minute' => 300,
+    'requests_per_hour' => 5000,
+    'requests_per_day' => 50000,
+    'requests_per_month' => 1000000,
+    'burst_size' => 50,
+    'burst_refill_rate' => 5,
+],
+```
+
+### Enterprise Tier
+
+```php
+'enterprise' => [
+    'label' => 'Enterprise Plan',
+    'requests_per_minute' => 1000,
+    'requests_per_hour' => 20000,
+    'requests_per_day' => 200000,
+    'requests_per_month' => null,  // Unlimited
+    'burst_size' => 200,
+    'burst_refill_rate' => 20,
+],
+```
+
+### Internal Services
+
+```php
+'internal' => [
+    'label' => 'Internal Services',
+    'requests_per_minute' => null,  // No limit
+    'requests_per_month' => null,
+],
+```
+
+---
+
+## Plan Resolution
+
+### From User Attribute (Default)
+
+```php
+'plan_resolver' => [
+    'type' => 'attribute',
+    'attribute' => 'plan',
+],
+
+// User model
+$user->plan = 'pro';
+```
+
+### From User Method
+
+```php
+'plan_resolver' => [
+    'type' => 'method',
+    'method' => 'getApiPlan',
+],
+
+// User model
+class User extends Authenticatable
+{
+    public function getApiPlan(): string
+    {
+        return $this->subscription?->plan ?? 'free';
+    }
+}
+```
+
+### Custom Callback
+
+```php
+// In AppServiceProvider
+use Grazulex\ThrottleSmart\Facades\ThrottleSmart;
+
+public function boot(): void
+{
+    ThrottleSmart::resolvePlanUsing(function ($request) {
+        $user = $request->user();
+
+        if (!$user) {
+            return 'free';
+        }
+
+        // Check subscription service
+        return app(SubscriptionService::class)
+            ->getPlanForUser($user);
+    });
+}
+```
+
+---
+
+## Quota Management
+
+### Configuration
+
+```php
+'quotas' => [
+    'enabled' => true,
+    'reset_day' => 1,           // Reset on 1st of month
+    'reset_timezone' => 'UTC',
+    'grace_period' => 0,        // Extra days after exceeded
+    'grace_percentage' => 0,    // Extra percentage allowed
+],
+```
+
+### Check Quota
+
+```php
+use Grazulex\ThrottleSmart\Facades\ThrottleSmart;
+
+$quota = ThrottleSmart::getQuota($user);
+
+$quota->monthly['limit'];      // 100000
+$quota->monthly['used'];       // 45232
+$quota->monthly['remaining'];  // 54768
+$quota->percentageUsed;        // 45.23
+$quota->isExceeded;            // false
+$quota->resetsAt;              // Carbon date
+```
+
+### Consume Quota
+
+```php
+// Manually consume quota (e.g., for expensive operations)
+ThrottleSmart::consume(5);  // Costs 5 units
+
+// Or use the QuotaCost attribute
+#[QuotaCost(10)]
+public function expensiveOperation()
+{
+    // This costs 10 quota units
+}
+```
+
+### Grant Bonus Quota
+
+```php
+// Via code
+ThrottleSmart::addQuota($user, 10000, 'Customer support bonus');
+
+// Via artisan
+php artisan throttle:grant-quota --user=123 --amount=10000 --reason="Support"
+```
+
+### Reset Quota
+
+```php
+// Via code
+ThrottleSmart::resetQuota($user);
+
+// Via artisan
+php artisan throttle:reset-quota --user=123
+```
+
+---
+
+## Multi-Tenant Plans
+
+### Per-Team Limits
+
+```php
+'key_resolver' => [
+    'primary' => 'team',
+    'fallback' => 'user',
+],
+
+// User model needs team relationship
+class User extends Authenticatable
+{
+    public function team()
+    {
+        return $this->belongsTo(Team::class);
+    }
+}
+```
+
+### Per-Tenant Limits
+
+```php
+'key_resolver' => [
+    'primary' => 'tenant',
+    'fallback' => 'user',
+],
+
+// User model needs tenant_id
+class User extends Authenticatable
+{
+    // Assumes $user->tenant_id exists
+}
+```
+
+### Custom Scoping
+
+```php
+ThrottleSmart::resolveKeyUsing(function ($request) {
+    $user = $request->user();
+
+    // Scope by organization
+    if ($user && $user->organization_id) {
+        return "org:{$user->organization_id}";
+    }
+
+    // Fallback to user
+    if ($user) {
+        return "user:{$user->id}";
+    }
+
+    // Fallback to IP
+    return "ip:{$request->ip()}";
+});
+```
+
+---
+
+## Dynamic Plan Limits
+
+Adjust limits based on context:
+
+```php
+ThrottleSmart::resolvePlanUsing(function ($request) {
+    $user = $request->user();
+    $plan = $user?->plan ?? 'free';
+
+    // Double limits during off-peak hours
+    if (now()->hour >= 22 || now()->hour < 6) {
+        return "{$plan}_offpeak";  // e.g., 'pro_offpeak'
+    }
+
+    return $plan;
+});
+
+// Define offpeak plans
+'plans' => [
+    'pro' => ['requests_per_minute' => 300],
+    'pro_offpeak' => ['requests_per_minute' => 600],
+],
+```
+
+---
+
+## Endpoint Overrides
+
+Override plan limits for specific endpoints:
+
+```php
+'endpoints' => [
+    'POST /api/auth/login' => [
+        'requests_per_minute' => 5,
+        'requests_per_hour' => 20,
+        'scope' => 'ip',  // Always scope by IP
+    ],
+    'POST /api/auth/register' => [
+        'requests_per_minute' => 3,
+        'requests_per_hour' => 10,
+        'scope' => 'ip',
+    ],
+    'POST /api/*/export' => [
+        'requests_per_hour' => 5,  // Expensive operation
+    ],
+],
+```
+
+---
+
+## Alerts
+
+Configure alerts when approaching limits:
+
+```php
+'alerts' => [
+    'enabled' => true,
+    'thresholds' => [
+        'warning' => 80,    // 80% used
+        'critical' => 95,   // 95% used
+    ],
+    'channels' => ['slack', 'mail'],
+    'cooldown' => 15,  // Minutes between alerts
+    'notify' => [
+        'user' => true,
+        'admin' => false,
+    ],
+],
+```
+
+Events are fired at thresholds:
+- `RateLimitApproaching` - Rate limit warning
+- `QuotaThresholdReached` - Quota warning
+
+---
+
+## Next Steps
+
+- [Rate Limiting Algorithms](Rate-Limiting-Algorithms) - Algorithm selection
+- [Events](Events) - Handle threshold events
+- [Artisan Commands](Artisan-Commands) - Manage quotas via CLI
