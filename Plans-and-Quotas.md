@@ -327,6 +327,8 @@ Override plan limits for specific endpoints:
 ],
 ```
 
+Patterns are `"METHOD /path"` (or `"/path"` for any method) and use `*` as a wildcard; the first matching pattern wins. Windows defined in the override replace the plan limits and use their own counters; other windows keep the plan limits. Use `'scope' => 'ip'` or `'scope' => 'user'` to choose how the endpoint counters are keyed. See [Configuration](Configuration#per-endpoint-overrides) for details.
+
 ---
 
 ## Alerts

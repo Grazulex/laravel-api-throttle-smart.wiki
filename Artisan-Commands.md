@@ -100,6 +100,8 @@ Resets: March 1, 2024
 
 View rate limiting analytics and statistics.
 
+Analytics data is recorded by the `throttle.smart` middleware only when `analytics.enabled` is `true` and a persistent driver (`database` or `redis`) is used. See [Configuration](Configuration#analytics-configuration) for the `analytics.track.*` options.
+
 ```bash
 php artisan throttle:analytics --period=day
 ```

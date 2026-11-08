@@ -197,6 +197,30 @@ Override limits for specific endpoints:
 ],
 ```
 
+### How patterns are matched
+
+- A key is `"METHOD /path"` or just `"/path"` (any HTTP method).
+- Several methods can be listed with a pipe: `'GET|POST /api/reports/*'`. `*` matches any method.
+- The path is compared to the request path with `Str::is()`, so `*` is a wildcard. Leading and trailing slashes are ignored.
+- Patterns are checked in the order they are declared; the **first match wins**.
+
+### How limits are applied
+
+- Supported keys: `requests_per_second`, `requests_per_minute`, `requests_per_hour`, `requests_per_day`.
+- Windows set in the override replace the plan limits for that window. Windows not set (or set to `null`) keep the plan limits and the shared plan counters.
+- Overridden windows use their own counters, dedicated to the matching pattern, so traffic on the endpoint does not consume the plan counters for those windows, and vice versa.
+- Monthly quotas are not affected by endpoint overrides.
+
+### Scope
+
+| Value | Counter scoped by |
+|-------|-------------------|
+| `ip` | Client IP address, even for authenticated users |
+| `user` | Authenticated user, falling back to the IP address |
+| *(not set)* | Same key as the plan limits (custom key resolver, user, then IP) |
+
+Overrides are applied by the `throttle.smart` middleware (through `ThrottleSmart::getLimits()`) and by `ThrottleSmart::wouldLimit($request)`.
+
 ---
 
 ## Sliding Window
@@ -328,15 +352,32 @@ When `detailed_errors` is true, responses include plan information and upgrade U
     'enabled' => env('THROTTLE_SMART_ANALYTICS', false),
     'driver' => 'database',
     'track' => [
-        'requests' => true,
-        'limited' => true,
-        'quota_usage' => true,
-        'bandwidth' => false,
+        'requests' => true,     // Requests that were allowed
+        'limited' => true,      // Requests rejected by a rate limit
+        'quota_usage' => true,  // Requests rejected because the quota is exceeded
+        'bandwidth' => false,   // Not recorded by the built-in drivers yet
     ],
     'retention' => 90, // Days
     'aggregation' => 'hourly', // 'hourly' or 'daily'
 ],
 ```
+
+When `enabled` is `true`, the `throttle.smart` middleware records every request it handles once the throttling decision is made, by calling `recordAnalytics()` on the active storage driver:
+
+| Outcome | Controlled by | Recorded as limited |
+|---------|---------------|---------------------|
+| Request allowed | `track.requests` | No |
+| Rejected by a rate limit (429) | `track.limited` | Yes |
+| Rejected because the quota is exceeded (429) | `track.quota_usage` | Yes |
+
+Each record contains the rate limit key (`user:{id}` or `ip:{address}`, or the value of a custom key resolver), the resolved plan and the endpoint as `METHOD /route/uri` (for example `GET /api/users/{user}`; the request path is used when no route is matched).
+
+Notes:
+
+- Bypassed requests and requests handled while throttling is disabled are not recorded.
+- Analytics are stored by the storage driver selected in `driver`: the `database` driver writes to the `analytics_table`, the `redis` driver keeps hourly counters, and the `cache` driver does not persist analytics.
+- A failure while recording (for example a missing analytics table) is reported through the exception handler and never fails the request.
+- You can check whether an outcome is tracked with `ThrottleSmart::shouldTrackAnalytics('allowed')` (`'allowed'`, `'rate_limited'` or `'quota_exceeded'`).
 
 ---
 
