@@ -44,6 +44,33 @@ Use `null` for unlimited.
 
 ---
 
+## Concurrent Requests
+
+`concurrent_requests` caps how many requests of the same key (user, IP or custom key from `resolveKeyUsing()`) may run at the same time:
+
+1. Once the rate limits and the quota pass, the middleware reserves a slot.
+2. When all slots are taken, the request is rejected with a `429` (`CONCURRENT_LIMIT_EXCEEDED`, `Retry-After: 1`) and a `RateLimitExceeded` event with `limitType` set to `concurrent`.
+3. The slot is released in the middleware `terminate()` step, after the response has been sent (or right away if the request throws).
+4. A slot that is never released (crashed or killed worker) expires after `concurrency.ttl` seconds (60 by default). See [Configuration](Configuration#concurrency-configuration).
+
+```php
+'plans' => [
+    'free' => ['concurrent_requests' => 5],
+    'pro' => ['concurrent_requests' => 20],
+    'internal' => ['concurrent_requests' => null],  // Not limited
+],
+```
+
+Use `null` (or `0`) to disable the limit. The built-in `redis`, `cache` and `database` drivers support it. A custom driver must also implement `ConcurrencyStoreInterface`, otherwise the limit is not enforced (see [Storage Drivers](Storage-Drivers#custom-drivers)).
+
+Check the number of in-flight requests:
+
+```php
+ThrottleSmart::getConcurrentRequests($user);  // 3
+```
+
+---
+
 ## Example Plans
 
 ### Free Tier

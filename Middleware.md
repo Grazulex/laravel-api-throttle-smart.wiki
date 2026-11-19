@@ -170,6 +170,28 @@ Content-Type: application/json
 }
 ```
 
+### Concurrent Limit Response
+
+Returned when the plan's `concurrent_requests` slots are all in use (see [Plans & Quotas](Plans-and-Quotas#concurrent-requests)). The slot reserved by an allowed request is released by the middleware `terminate()` method once the response has been sent.
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 1
+Content-Type: application/json
+
+{
+  "success": false,
+  "error": {
+    "code": "CONCURRENT_LIMIT_EXCEEDED",
+    "message": "Too many concurrent requests. Please retry after 1 second.",
+    "type": "rate_limit",
+    "limit_type": "concurrent",
+    "limit": 5,
+    "retry_after": 1
+  }
+}
+```
+
 ### Quota Exceeded Response
 
 ```http

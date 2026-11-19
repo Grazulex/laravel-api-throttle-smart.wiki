@@ -232,6 +232,32 @@ class CustomDriver implements StorageDriverInterface
 }
 ```
 
+To enforce the plan `concurrent_requests` limit, the driver must also implement the optional `ConcurrencyStoreInterface`. Without it, the limit is ignored. Each slot must expire on its own after `$ttl` seconds so that slots left by crashed workers are reclaimed:
+
+```php
+use Grazulex\ThrottleSmart\Contracts\ConcurrencyStoreInterface;
+
+class CustomDriver implements StorageDriverInterface, ConcurrencyStoreInterface
+{
+    public function acquireConcurrencySlot(string $key, int $limit, int $ttl): ?string
+    {
+        // Return a unique slot token, or null when $limit slots are active
+    }
+
+    public function releaseConcurrencySlot(string $key, string $token): void
+    {
+        // Remove the slot
+    }
+
+    public function getConcurrentCount(string $key): int
+    {
+        // Return the number of active (non-expired) slots
+    }
+}
+```
+
+The built-in drivers track slots with a sorted set (`redis`), a cache entry guarded by a cache lock (`cache`) and one row per slot in the `rate_limits` table (`database`).
+
 Register in service provider:
 
 ```php

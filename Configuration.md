@@ -263,6 +263,18 @@ See [Rate Limiting Algorithms](Rate-Limiting-Algorithms) for details.
 
 ---
 
+## Concurrency Configuration
+
+```php
+'concurrency' => [
+    'ttl' => env('THROTTLE_SMART_CONCURRENCY_TTL', 60),  // Seconds
+],
+```
+
+The middleware enforces each plan's `concurrent_requests` limit: it reserves a slot before the request runs and releases it once the response has been sent. `ttl` is a safety net: a slot that is never released (crashed or killed worker) expires after this many seconds. Keep it above your longest request duration, otherwise a long request loses its slot early and the limit is under-counted. See [Plans & Quotas](Plans-and-Quotas#concurrent-requests).
+
+---
+
 ## Response Configuration
 
 ```php

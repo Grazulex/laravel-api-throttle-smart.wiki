@@ -27,7 +27,7 @@ class RateLimitExceeded
     public function __construct(
         public string $key,
         public string $plan,
-        public string $limitType,  // 'second', 'minute', 'hour', 'day'
+        public string $limitType,  // 'second', 'minute', 'hour', 'day', 'concurrent'
         public int $limit,
         public int $attempted,
         public mixed $user,
