@@ -38,7 +38,7 @@ Each plan defines limits for multiple time windows:
 | `burst_size` | Token bucket capacity |
 | `burst_refill_rate` | Tokens per second refill |
 | `concurrent_requests` | Simultaneous request limit |
-| `bandwidth_per_day_mb` | Daily bandwidth limit (MB) |
+| `bandwidth_per_day_mb` | Daily response size limit (MB), see [Daily Bandwidth](#daily-bandwidth) |
 
 Use `null` for unlimited.
 
@@ -68,6 +68,50 @@ Check the number of in-flight requests:
 ```php
 ThrottleSmart::getConcurrentRequests($user);  // 3
 ```
+
+---
+
+## Daily Bandwidth
+
+`bandwidth_per_day_mb` caps the size of the response bodies sent to the same key (user, IP or custom key from `resolveKeyUsing()`) per day. 1 MB is 1,048,576 bytes.
+
+1. Once the rate limits and the request quota pass, the middleware checks the bandwidth used today. When it has reached the limit, the request is rejected with a `429` (`BANDWIDTH_EXCEEDED`, `Retry-After` set to the seconds left until midnight) and a `QuotaExceeded` event with `quotaType` set to `bandwidth` (authenticated users only).
+2. Otherwise the request runs, and the size of its response is added to today's counter in the middleware `terminate()` step, after the response has been sent.
+3. The counter starts again at midnight (application timezone).
+
+```php
+'plans' => [
+    'free' => ['bandwidth_per_day_mb' => 100],
+    'pro' => ['bandwidth_per_day_mb' => 1000],
+    'enterprise' => ['bandwidth_per_day_mb' => null],  // Not limited
+],
+```
+
+Use `null` (or `0`) to disable the limit. How the response size is measured:
+
+- the `Content-Length` header when the response has one;
+- otherwise the size of the file for file downloads (`BinaryFileResponse`), or the length of the response content;
+- streamed responses without a `Content-Length` header count as 0 bytes.
+
+Only the body is counted (not the headers). Responses rejected by the middleware (`429`) and bypassed requests are not counted. Because the size is only known once the response has been sent, the request that crosses the limit is still served in full; the next ones are rejected.
+
+The counters are stored with the quota methods of the storage driver (`incrementQuota()` / `getQuota()`), so all built-in drivers and custom drivers support it. Storage failures are reported and never block the request. With the `database` driver, each key gets one row per day in the quota table.
+
+Check the usage (sizes in bytes, `limit` and `remaining` are `null` when the plan has no limit):
+
+```php
+ThrottleSmart::getBandwidth($user);
+// [
+//     'limit' => 104857600,
+//     'used' => 52428800,
+//     'remaining' => 52428800,
+//     'exceeded' => false,
+//     'key' => 'throttle:bandwidth:user:42:2026-11-19',
+//     'resets_at' => Carbon (tomorrow, 00:00),
+// ]
+```
+
+`ThrottleSmart::consumeBandwidth($key, $bytes)` adds bytes to the counter returned in `key`, for example to count data sent outside the middleware.
 
 ---
 

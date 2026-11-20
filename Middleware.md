@@ -125,9 +125,12 @@ class OrderController extends Controller
 2. **Plan Resolution** - What plan does the user have?
 3. **Rate Limit Check** - Is the user within limits?
 4. **Quota Check** - Is quota available?
-5. **Threshold Events** - Fire warning events if approaching limits
-6. **Process Request** - Execute the controller
-7. **Add Headers** - Add rate limit headers to response
+5. **Bandwidth Check** - Is daily bandwidth (`bandwidth_per_day_mb`) left?
+6. **Concurrency Slot** - Reserve a `concurrent_requests` slot
+7. **Threshold Events** - Fire warning events if approaching limits
+8. **Process Request** - Execute the controller
+9. **Add Headers** - Add rate limit headers to response
+10. **Terminate** - After the response is sent, release the concurrency slot and add the response size to the daily bandwidth counter
 
 ---
 
@@ -188,6 +191,30 @@ Content-Type: application/json
     "limit_type": "concurrent",
     "limit": 5,
     "retry_after": 1
+  }
+}
+```
+
+### Bandwidth Exceeded Response
+
+Returned when the response sizes counted today have reached the plan's `bandwidth_per_day_mb` (see [Plans & Quotas](Plans-and-Quotas#daily-bandwidth)). `limit` and `used` are in bytes; `Retry-After` is the number of seconds until midnight.
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 3600
+Content-Type: application/json
+
+{
+  "success": false,
+  "error": {
+    "code": "BANDWIDTH_EXCEEDED",
+    "message": "Daily bandwidth quota exceeded. Please retry after 3600 seconds.",
+    "type": "quota",
+    "quota_type": "bandwidth",
+    "limit": 104857600,
+    "used": 104900000,
+    "resets_at": "2026-11-20T00:00:00+00:00",
+    "retry_after": 3600
   }
 }
 ```

@@ -367,7 +367,7 @@ When `detailed_errors` is true, responses include plan information and upgrade U
         'requests' => true,     // Requests that were allowed
         'limited' => true,      // Requests rejected by a rate limit
         'quota_usage' => true,  // Requests rejected because the quota is exceeded
-        'bandwidth' => false,   // Not recorded by the built-in drivers yet
+        'bandwidth' => false,   // Not recorded in analytics yet (the daily bandwidth quota is enforced regardless)
     ],
     'retention' => 90, // Days
     'aggregation' => 'hourly', // 'hourly' or 'daily'

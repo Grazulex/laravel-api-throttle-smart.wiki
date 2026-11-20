@@ -10,7 +10,7 @@ Laravel API Throttle Smart dispatches events at key moments in the rate limiting
 |-------|------------|
 | `RateLimitExceeded` | User exceeds rate limit |
 | `RateLimitApproaching` | User approaching limit threshold |
-| `QuotaExceeded` | User exceeds monthly quota |
+| `QuotaExceeded` | User exceeds monthly quota or daily bandwidth |
 | `QuotaThresholdReached` | User approaching quota threshold |
 
 ---
@@ -108,7 +108,7 @@ class SendRateLimitWarning
 
 ## QuotaExceeded
 
-Fired when a user exceeds their monthly API quota.
+Fired when a user exceeds their monthly API quota, or their daily bandwidth (`bandwidth_per_day_mb`). For bandwidth, `quotaType` is `bandwidth`, `limit` and `used` are in bytes and `resetsAt` is the next midnight.
 
 ```php
 use Grazulex\ThrottleSmart\Events\QuotaExceeded;
@@ -117,7 +117,7 @@ class QuotaExceeded
 {
     public function __construct(
         public mixed $user,
-        public string $quotaType,  // 'daily', 'monthly'
+        public string $quotaType,  // 'daily', 'monthly', 'bandwidth'
         public int $limit,
         public int $used,
         public ?Carbon $resetsAt,
