@@ -246,13 +246,42 @@ Events are fired based on configuration:
         'warning' => 80,   // Fire at 80% usage
         'critical' => 95,  // Fire at 95% usage
     ],
-    'cooldown' => 15,  // Minutes between events for same user
+    'cooldown' => 15,  // Minutes between identical events (0 = every request)
+    'store' => null,   // Cache store tracking the cooldown (null = default store)
+],
+```
+
+`RateLimitApproaching` and `QuotaThresholdReached` are deduplicated: once dispatched, the same alert is not dispatched again before `cooldown` minutes. An alert is identified by the user, the limit (minute rate limit or monthly quota) and the level (`warning` or `critical`), so going from `warning` to `critical` still fires right away. If the cache store cannot be reached, the event is dispatched.
+
+---
+
+## Built-in Notifications
+
+The package ships a listener, `Grazulex\ThrottleSmart\Listeners\SendThrottleAlert`, registered for `RateLimitApproaching` and `QuotaThresholdReached`. It does nothing until you turn on `send_notifications`:
+
+```php
+'alerts' => [
+    'enabled' => true,
+    'send_notifications' => true,
+    'channels' => ['slack', 'mail'],
     'notify' => [
-        'user' => true,   // Include user in events
-        'admin' => false, // Don't notify admins
+        'user' => true,   // Mail the user (email attribute)
+        'admin' => true,  // Mail alerts.mail.to and post to the Slack webhook
+    ],
+    'mail' => [
+        'to' => 'ops@example.com, cto@example.com',
+    ],
+    'slack' => [
+        'webhook_url' => 'https://hooks.slack.com/services/...',
     ],
 ],
 ```
+
+- `mail` sends a `Grazulex\ThrottleSmart\Mail\ThrottleAlertMail` with Laravel's mailer, one mail per recipient.
+- `slack` posts the alert to the Slack incoming webhook (admins only).
+- Delivery failures are reported to the exception handler and never fail the request.
+
+Since the events are deduplicated by the cooldown, each alert is delivered at most once per cooldown. Keep `send_notifications` off if you prefer your own listeners (see below).
 
 ---
 

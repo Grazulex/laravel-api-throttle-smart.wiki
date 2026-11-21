@@ -99,6 +99,11 @@ THROTTLE_SMART_ANALYTICS=false
 
 # Enable alerts
 THROTTLE_SMART_ALERTS=false
+
+# Deliver alerts by mail / Slack (optional)
+THROTTLE_SMART_ALERTS_NOTIFICATIONS=false
+THROTTLE_SMART_ALERTS_MAIL_TO=ops@example.com
+THROTTLE_SMART_ALERTS_SLACK_WEBHOOK=
 ```
 
 ---

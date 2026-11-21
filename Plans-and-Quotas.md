@@ -414,7 +414,8 @@ Configure alerts when approaching limits:
         'critical' => 95,   // 95% used
     ],
     'channels' => ['slack', 'mail'],
-    'cooldown' => 15,  // Minutes between alerts
+    'cooldown' => 15,  // Minutes between identical alerts
+    'send_notifications' => false, // true = deliver through the channels
     'notify' => [
         'user' => true,
         'admin' => false,
@@ -425,6 +426,8 @@ Configure alerts when approaching limits:
 Events are fired at thresholds:
 - `RateLimitApproaching` - Rate limit warning
 - `QuotaThresholdReached` - Quota warning
+
+The same alert (same user, limit and level) is fired at most once per `cooldown`. With `send_notifications` enabled, the package also mails and/or posts them to Slack. See [Configuration](Configuration#alerts-configuration).
 
 ---
 

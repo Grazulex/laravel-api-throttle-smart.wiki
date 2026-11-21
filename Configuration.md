@@ -347,13 +347,34 @@ When `detailed_errors` is true, responses include plan information and upgrade U
         'critical' => 95,
     ],
     'channels' => ['slack', 'mail'],
-    'cooldown' => 15, // Minutes between alerts
+    'cooldown' => 15, // Minutes between identical alerts (0 = no deduplication)
+    'store' => env('THROTTLE_SMART_ALERTS_STORE'), // Cache store for the cooldown (null = default)
+    'send_notifications' => env('THROTTLE_SMART_ALERTS_NOTIFICATIONS', false),
     'notify' => [
         'user' => true,
         'admin' => false,
     ],
+    'mail' => [
+        'to' => env('THROTTLE_SMART_ALERTS_MAIL_TO'), // Admin addresses (array or comma separated)
+    ],
+    'slack' => [
+        'webhook_url' => env('THROTTLE_SMART_ALERTS_SLACK_WEBHOOK'),
+    ],
 ],
 ```
+
+| Option | Description |
+|--------|-------------|
+| `enabled` | Dispatch `RateLimitApproaching` and `QuotaThresholdReached` once the `warning` threshold is reached. |
+| `thresholds` | Percentages for the `warning` and `critical` levels. |
+| `cooldown` | Minutes during which the same alert is not dispatched again. An alert is identified by the user, the limit (minute rate limit or monthly quota) and the level, so reaching `critical` still fires during the cooldown of a `warning` alert. `0` dispatches on every request above the threshold. |
+| `store` | Cache store holding the cooldown entries. Use a shared store (redis, database...) when several servers handle the traffic. |
+| `send_notifications` | When `true`, the built-in listener delivers the alerts through `channels`. Off by default: the events are dispatched either way, for your own listeners. |
+| `channels` | Delivery channels used by the built-in listener: `mail` and/or `slack`. |
+| `notify.user` | Mail the alert to the `email` attribute of the user (`mail` channel). |
+| `notify.admin` | Mail the alert to `mail.to` (`mail` channel) and post it to `slack.webhook_url` (`slack` channel). |
+
+Mails are sent one per recipient with Laravel's mailer, Slack messages through an [incoming webhook](https://api.slack.com/messaging/webhooks). A delivery failure is reported to the exception handler and never fails the request. See [Events](Events#built-in-notifications).
 
 ---
 

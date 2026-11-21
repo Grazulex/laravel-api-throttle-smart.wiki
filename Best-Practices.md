@@ -168,6 +168,11 @@ class RateLimitResponseTransformer
         'critical' => 95,
     ],
     'channels' => ['slack'],
+    'cooldown' => 15,
+    'store' => 'redis', // Shared store so the cooldown holds across servers
+    'send_notifications' => true,
+    'notify' => ['user' => false, 'admin' => true],
+    'slack' => ['webhook_url' => env('THROTTLE_SMART_ALERTS_SLACK_WEBHOOK')],
 ],
 ```
 
