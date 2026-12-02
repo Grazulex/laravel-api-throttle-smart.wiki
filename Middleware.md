@@ -244,6 +244,39 @@ Content-Type: application/json
 
 ---
 
+## Shadow Mode
+
+Set `mode` to `shadow` (or `THROTTLE_SMART_MODE=shadow`) to evaluate the limits without enforcing them. See [Configuration](Configuration#mode-shadow-mode).
+
+In shadow mode, the middleware:
+
+- Evaluates and counts the rate limits, monthly quota, daily bandwidth and concurrent requests exactly as in `enforce` mode, so the counters reflect real traffic.
+- Never returns a 429: a request that would have been rejected is passed to the controller.
+- Writes one log entry per limit that would have rejected the request, on `shadow.log_channel` at `shadow.log_level` (default `warning`).
+- Does not dispatch `RateLimitExceeded` or `QuotaExceeded`, and records the request as allowed in analytics, since it was served. `RateLimitApproaching` and `QuotaThresholdReached` are still dispatched when alerts are enabled.
+- Adds the usual rate limit headers to the response (`X-RateLimit-Remaining` is then `0`).
+
+Example log entry:
+
+```
+[2026-12-01 10:00:00] production.WARNING: Throttle shadow mode: request would have been limited. {"type":"rate_limit","key":"user:42","plan":"free","method":"GET","path":"/api/users","limit_type":"minute","limit":60,"retry_after":45}
+```
+
+| Context key | Description |
+|-------------|-------------|
+| `type` | Limit that was reached: `rate_limit`, `quota` (monthly), `bandwidth` (daily) or `concurrent` |
+| `key` | `user:{id}` or `ip:{address}` |
+| `plan` | Resolved plan |
+| `method`, `path` | Request method and path |
+| `limit_type`, `limit`, `retry_after` | For `rate_limit`: window that was exceeded (`second`, `minute`, `hour`, `day`), its limit and the seconds until it resets |
+| `quota_type`, `limit`, `used` | For `quota`: `monthly`, the monthly limit and usage |
+| `limit`, `used` | For `bandwidth`: the daily limit and usage, in bytes |
+| `limit` | For `concurrent`: the `concurrent_requests` limit |
+
+A logging failure is reported through the exception handler and never fails the request.
+
+---
+
 ## Disable for Routes
 
 ### Using Configuration Bypass

@@ -14,6 +14,28 @@ Set to `false` to completely bypass all rate limiting.
 
 ---
 
+## Mode (Shadow Mode)
+
+```php
+'mode' => env('THROTTLE_SMART_MODE', 'enforce'),
+
+'shadow' => [
+    'log_channel' => env('THROTTLE_SMART_SHADOW_LOG_CHANNEL'),       // null = default log channel
+    'log_level' => env('THROTTLE_SMART_SHADOW_LOG_LEVEL', 'warning'), // PSR-3 level
+],
+```
+
+| Mode | Behavior |
+|------|----------|
+| `enforce` (default) | Requests over a limit are rejected with a 429. |
+| `shadow` | Every limit is evaluated and counted as usual, but a request that would have been rejected is logged and served normally. |
+
+Use shadow mode to try new limits in production without blocking real clients: deploy the new plan limits with `THROTTLE_SMART_MODE=shadow`, watch the logs, then switch back to `enforce`. See [Middleware](Middleware#shadow-mode) for the logged data.
+
+An invalid `log_level` falls back to `warning`.
+
+---
+
 ## Storage Driver
 
 ```php
